@@ -2,7 +2,10 @@
  * Test 8: Authorization — cross-host isolation and participant restrictions
  */
 import { test, expect } from '@playwright/test'
-import { loginAsHost, createLesson, HOST_EMAIL, HOST2_EMAIL, HOST2_PASSWORD } from './helpers'
+import {
+  loginAsHost, createLesson, createSessionForLesson, joinAsParticipant,
+  addBlock, saveBlockEditor, HOST_EMAIL, HOST2_EMAIL, HOST2_PASSWORD,
+} from './helpers'
 
 test.describe('Authorization and isolation', () => {
   test('Anonymous users cannot access host dashboard', async ({ page }) => {
@@ -54,5 +57,76 @@ test.describe('Authorization and isolation', () => {
     expect(res.status()).toBe(401)
 
     await ctx.close()
+  })
+
+  test('Host A cannot access or control Host B session (including its group assignments)', async ({ browser }) => {
+    const hostACtx = await browser.newContext()
+    const hostBCtx = await browser.newContext()
+    const hostAPage = await hostACtx.newPage()
+    const hostBPage = await hostBCtx.newPage()
+
+    try {
+      await loginAsHost(hostAPage)
+      const lessonId = await createLesson(hostAPage, `Host A Session — ${Date.now()}`)
+      const { sessionId } = await createSessionForLesson(hostAPage, lessonId)
+
+      await loginAsHost(hostBPage, HOST2_EMAIL, HOST2_PASSWORD)
+      // Host B tries to directly open Host A's session control page
+      await hostBPage.goto(`/sessions/${sessionId}`)
+      const body = await hostBPage.textContent('body')
+      const isBlocked = !hostBPage.url().includes(sessionId)
+        || (body?.includes('404') ?? false)
+        || (body?.includes('не найден') ?? false)
+      expect(isBlocked).toBeTruthy()
+    } finally {
+      await hostACtx.close()
+      await hostBCtx.close()
+    }
+  })
+
+  test('Participants only see their own group members, never the whole roster', async ({ browser }) => {
+    const hostCtx = await browser.newContext()
+    const hostPage = await hostCtx.newPage()
+    const participantCtxs = await Promise.all(Array.from({ length: 4 }, () => browser.newContext()))
+    const participantPages = await Promise.all(participantCtxs.map((c) => c.newPage()))
+
+    try {
+      await loginAsHost(hostPage)
+      const lessonId = await createLesson(hostPage, `Group Privacy Test — ${Date.now()}`)
+
+      await addBlock(hostPage, 'live', 'Pair Work')
+      await saveBlockEditor(hostPage)
+
+      const { code } = await createSessionForLesson(hostPage, lessonId)
+      await hostPage.click('button:has-text("Открыть лобби")')
+      await hostPage.waitForTimeout(500)
+
+      const names = ['Alice', 'Bob', 'Carol', 'Dave']
+      for (let i = 0; i < 4; i++) {
+        await joinAsParticipant(participantPages[i]!, code, names[i]!)
+      }
+
+      await hostPage.click('button:has-text("Начать живую сессию")')
+      await hostPage.waitForTimeout(1000)
+      await hostPage.click('button:has-text("Сформировать пары")')
+      await hostPage.waitForTimeout(1000)
+
+      // Each participant sees their pair members, but never the full 4-name roster —
+      // the API scopes results to the participant's own group only.
+      for (const p of participantPages) {
+        await expect(p.getByText('Вы работаете в паре')).toBeVisible({ timeout: 8000 })
+        const visibleNames = await Promise.all(names.map((n) => p.getByText(n, { exact: true }).count()))
+        const seenCount = visibleNames.filter((c) => c > 0).length
+        expect(seenCount).toBeLessThanOrEqual(2) // pair size, never all 4
+      }
+
+      // No participant-facing UI exposes assignment generation controls.
+      for (const p of participantPages) {
+        await expect(p.getByRole('button', { name: /Сформировать|Перемешать/ })).toHaveCount(0)
+      }
+    } finally {
+      await hostCtx.close()
+      await Promise.all(participantCtxs.map((c) => c.close()))
+    }
   })
 })

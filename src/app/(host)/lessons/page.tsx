@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
-import { Plus, BookOpen, Archive, MoreVertical } from 'lucide-react'
+import { Plus, BookOpen, Archive } from 'lucide-react'
 import { formatDateTime, lessonStatusLabel } from '@/lib/utils'
 import { LessonActions } from '@/components/host/lesson-actions'
 

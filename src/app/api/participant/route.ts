@@ -1,7 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { verifyParticipantToken, COOKIE_NAME } from '@/lib/participant-auth'
-import type { SessionStateForParticipant } from '@/types'
+import type { ParticipantGroupAssignment, SessionStateForParticipant } from '@/types'
+
+// Loads the participant's OWN active group/pair assignment for whichever
+// step is currently live — never returns other groups' membership.
+async function loadGroupAssignment(
+  admin: ReturnType<typeof createAdminClient>,
+  sessionId: string,
+  participantId: string,
+  currentStepId: string | null,
+): Promise<ParticipantGroupAssignment | null> {
+  if (!currentStepId) return null
+
+  const { data: activeSet } = await admin
+    .from('session_group_sets')
+    .select('id, assignment_type, version_number, session_groups(id, label, session_group_members(participant_id, session_participants(display_name)))')
+    .eq('session_id', sessionId)
+    .eq('lesson_step_id', currentStepId)
+    .eq('is_active', true)
+    .maybeSingle()
+
+  if (!activeSet) return null
+
+  const groups = (activeSet.session_groups ?? []) as unknown as {
+    id: string
+    label: string
+    session_group_members: { participant_id: string; session_participants: { display_name: string } | null }[]
+  }[]
+
+  const group = groups.find((g) => g.session_group_members.some((m) => m.participant_id === participantId))
+  if (!group) return null
+
+  return {
+    assignmentType: activeSet.assignment_type,
+    groupSetId: activeSet.id,
+    versionNumber: activeSet.version_number,
+    groupId: group.id,
+    groupLabel: group.label,
+    members: group.session_group_members.map((m) => ({
+      participantId: m.participant_id,
+      displayName: m.session_participants?.display_name ?? '',
+    })),
+  }
+}
 
 // GET /api/participant — returns full session state for the current participant
 export async function GET(request: NextRequest) {
@@ -42,6 +84,8 @@ export async function GET(request: NextRequest) {
       .update({ last_seen_at: new Date().toISOString(), connection_status: 'active' })
       .eq('id', claims.participantId)
 
+    const groupAssignment = await loadGroupAssignment(admin, claims.sessionId, claims.participantId, session.current_step_id)
+
     const state: SessionStateForParticipant = {
       session: {
         id: session.id,
@@ -58,6 +102,7 @@ export async function GET(request: NextRequest) {
       },
       snapshot: snapshot ? (snapshot.lesson_snapshot as any) : null,
       words: words ?? [],
+      groupAssignment,
     }
 
     return NextResponse.json(state)
@@ -79,7 +124,11 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json()
     const admin = createAdminClient()
 
-    const updates: Record<string, unknown> = {}
+    const updates: {
+      homework_completed_at?: string
+      prepare_completed_at?: string
+      connection_status?: 'active' | 'disconnected'
+    } = {}
     if (body.homework_completed_at !== undefined) updates.homework_completed_at = body.homework_completed_at
     if (body.prepare_completed_at !== undefined) updates.prepare_completed_at = body.prepare_completed_at
     if (body.connection_status !== undefined) updates.connection_status = body.connection_status
@@ -112,7 +161,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 // DELETE /api/participant — leave session (clears cookie, doesn't delete DB record)
-export async function DELETE(request: NextRequest) {
+export async function DELETE() {
   const response = NextResponse.json({ success: true })
   response.cookies.delete(COOKIE_NAME)
   return response

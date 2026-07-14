@@ -2,7 +2,7 @@
  * Test 5: Participant responses persist
  */
 import { test, expect } from '@playwright/test'
-import { loginAsHost, createLesson, createSessionForLesson, joinAsParticipant } from './helpers'
+import { loginAsHost, createLesson, createSessionForLesson, joinAsParticipant, addBlock, saveBlockEditor } from './helpers'
 
 test.describe('Participant responses persist', () => {
   test('Responses survive page reload and are visible to host', async ({ browser }) => {
@@ -15,16 +15,15 @@ test.describe('Participant responses persist', () => {
       await loginAsHost(hostPage)
       const lessonId = await createLesson(hostPage, `Response Persist — ${Date.now()}`)
 
-      // Add a poll block to live phase
-      await hostPage.click('button:has-text("Живая сессия")')
-      await hostPage.click('button:has-text("Добавить блок")')
-      // Select poll type
-      const typeSelect = hostPage.locator('[id="type"], select').first()
-      await typeSelect.selectOption('poll')
+      // Add a poll block to live phase via the visual block picker
+      await addBlock(hostPage, 'live', 'Poll')
       await hostPage.fill('input[placeholder*="Например"]', 'Опрос')
-      await hostPage.fill('textarea[placeholder*="Вопрос"]', 'Какой ваш любимый способ учить язык?')
-      await hostPage.fill('textarea[placeholder*="Вариант"]', 'Книги\nФильмы\nРазговорный клуб')
-      await hostPage.click('button:has-text("Сохранить")')
+      await hostPage.fill('input[placeholder="Вопрос опроса"]', 'Какой ваш любимый способ учить язык?')
+      const options = hostPage.locator('input[placeholder="Вариант ответа"]')
+      await options.nth(0).fill('Книги')
+      await options.nth(1).fill('Фильмы')
+      await options.nth(2).fill('Разговорный клуб')
+      await saveBlockEditor(hostPage)
       await hostPage.waitForTimeout(1500)
 
       const { code, sessionId } = await createSessionForLesson(hostPage, lessonId)

@@ -30,12 +30,19 @@ export default async function SessionHistoryPage({ params }: Props) {
     { data: responses },
     { data: words },
     { data: events },
+    { data: groupSetRows },
   ] = await Promise.all([
     supabase.from('session_lesson_snapshots').select('lesson_snapshot').eq('session_id', id).single(),
     supabase.from('session_participants').select('*').eq('session_id', id).order('joined_at'),
     supabase.from('participant_responses').select('*').eq('session_id', id).order('submitted_at'),
     supabase.from('session_words').select('*').eq('session_id', id).order('created_at'),
     supabase.from('session_events').select('*').eq('session_id', id).order('created_at'),
+    supabase
+      .from('session_group_sets')
+      .select('id, lesson_step_id, assignment_type, version_number, is_active, created_at, session_groups(id, label, position, session_group_members(participant_id, session_participants(display_name)))')
+      .eq('session_id', id)
+      .order('lesson_step_id')
+      .order('version_number', { ascending: true }),
   ])
 
   const lessonData = (snapshot?.lesson_snapshot as any)?.lesson
@@ -44,6 +51,14 @@ export default async function SessionHistoryPage({ params }: Props) {
   const participantById = Object.fromEntries((participants ?? []).map((p) => [p.id, p]))
 
   const completedCount = (participants ?? []).filter((p) => p.homework_completed_at).length
+
+  // Group assignment versions, per lesson step, oldest -> newest
+  const groupSetsByStep = new Map<string, any[]>()
+  for (const gs of (groupSetRows ?? []) as any[]) {
+    const list = groupSetsByStep.get(gs.lesson_step_id) ?? []
+    list.push(gs)
+    groupSetsByStep.set(gs.lesson_step_id, list)
+  }
 
   return (
     <div className="p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
@@ -151,6 +166,55 @@ export default async function SessionHistoryPage({ params }: Props) {
         </Card>
       )}
 
+      {/* Pair/Group assignment history */}
+      {groupSetsByStep.size > 0 && (
+        <Card>
+          <CardHeader className="pb-3"><CardTitle className="text-base">История распределений (пары/группы)</CardTitle></CardHeader>
+          <CardContent className="space-y-5">
+            {Array.from(groupSetsByStep.entries()).map(([stepId, versions]) => {
+              const step = stepById[stepId]
+              const reshuffleCount = Math.max(0, versions.length - 1)
+              return (
+                <div key={stepId} className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium text-gray-900 text-sm">{step?.title || 'Блок'}</p>
+                    <Badge variant="secondary" className="text-xs">
+                      {versions[0]?.assignment_type === 'pair_work' ? 'Pair Work' : 'Group Work'}
+                    </Badge>
+                    {reshuffleCount > 0 && (
+                      <span className="text-xs text-gray-400">{reshuffleCount} переформирований</span>
+                    )}
+                  </div>
+                  <div className="space-y-2 pl-1">
+                    {versions.map((gs: any) => (
+                      <div key={gs.id} className="border rounded-lg p-2.5">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="text-xs font-semibold text-gray-500">Версия {gs.version_number}</span>
+                          {gs.is_active && <Badge variant="success" className="text-[10px]">Активна</Badge>}
+                          <span className="text-xs text-gray-300">{formatDateTime(gs.created_at)}</span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {(gs.session_groups ?? [])
+                            .sort((a: any, b: any) => a.position - b.position)
+                            .map((g: any) => (
+                              <div key={g.id} className="text-xs text-gray-600">
+                                <span className="font-medium text-gray-700">{g.label}:</span>{' '}
+                                {(g.session_group_members ?? [])
+                                  .map((m: any) => m.session_participants?.display_name ?? '—')
+                                  .join(', ')}
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Event timeline */}
       {(events?.length ?? 0) > 0 && (
         <Card>
@@ -202,6 +266,10 @@ function formatEventType(type: string): string {
     participant_joined: 'Участник присоединился',
     participant_completed_homework: 'Участник выполнил домашнюю работу',
     session_completed: 'Сессия завершена',
+    host_generated_pairs: 'Ведущий сформировал пары',
+    host_reshuffled_pairs: 'Ведущий перемешал пары',
+    host_generated_groups: 'Ведущий сформировал группы',
+    host_reshuffled_groups: 'Ведущий перемешал группы',
   }
   return map[type] ?? type
 }

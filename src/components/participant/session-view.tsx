@@ -8,12 +8,12 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { useToast } from '@/components/ui/use-toast'
 import {
   Wifi, WifiOff, RefreshCw, CheckCircle, BookOpen,
-  Zap, LogOut, Loader2, Clock,
+  Zap, LogOut, Loader2, Clock, Users,
 } from 'lucide-react'
-import type { LessonStepSnapshotData } from '@/types'
+import type { LessonStepSnapshotData, ParticipantGroupAssignment } from '@/types'
+import { BLOCK_TYPE_LABELS, normalizeBlockType } from '@/types'
 
 export function ParticipantSessionView({ sessionId }: { sessionId: string }) {
   const router = useRouter()
@@ -37,7 +37,7 @@ export function ParticipantSessionView({ sessionId }: { sessionId: string }) {
     return <LoadingScreen />
   }
 
-  const { session, participant, snapshot, words } = state
+  const { session, participant, snapshot, words, groupAssignment } = state
   const steps = snapshot?.lesson?.steps ?? []
   const liveSteps = steps.filter((s) => s.phase === 'live').sort((a, b) => a.position - b.position)
   const prepareSteps = steps.filter((s) => s.phase === 'prepare').sort((a, b) => a.position - b.position)
@@ -82,6 +82,7 @@ export function ParticipantSessionView({ sessionId }: { sessionId: string }) {
           <LiveView
             currentStep={currentStep}
             liveSteps={liveSteps}
+            groupAssignment={groupAssignment}
             onSubmitResponse={submitResponse}
           />
         )}
@@ -95,7 +96,7 @@ export function ParticipantSessionView({ sessionId }: { sessionId: string }) {
             onSubmitResponse={submitResponse}
             onComplete={async () => {
               const ok = await completeHomework()
-              if (ok) toast({ title: 'Домашняя работа выполнена!', variant: 'success' as any })
+              if (ok) toast({ title: 'Домашняя работа выполнена!' })
             }}
           />
         )}
@@ -125,7 +126,7 @@ function StatusBanner({ status, participantName }: { status: string; participant
     return (
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
         <p className="font-semibold text-amber-800">Живая встреча завершена</p>
-        <p className="text-amber-700 text-sm">Теперь доступна домашняя работа</p>
+        <p className="text-amber-700 text-sm">Домашнее задание открыто</p>
       </div>
     )
   }
@@ -134,8 +135,8 @@ function StatusBanner({ status, participantName }: { status: string; participant
       <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 flex items-center gap-3">
         <div className="w-2.5 h-2.5 rounded-full bg-indigo-400" />
         <div>
-          <p className="font-semibold text-indigo-800">Вы подключены к сессии</p>
-          <p className="text-indigo-600 text-sm text-sm">Живая сессия ещё не началась</p>
+          <p className="font-semibold text-indigo-800">Вы подключены</p>
+          <p className="text-indigo-600 text-sm">Сессия ещё не началась</p>
         </div>
       </div>
     )
@@ -181,9 +182,10 @@ function LobbyView({ prepareSteps, participantName, sessionCode, onSubmitRespons
   )
 }
 
-function LiveView({ currentStep, liveSteps, onSubmitResponse }: {
+function LiveView({ currentStep, liveSteps, groupAssignment, onSubmitResponse }: {
   currentStep: LessonStepSnapshotData | null
   liveSteps: LessonStepSnapshotData[]
+  groupAssignment: ParticipantGroupAssignment | null
   onSubmitResponse: (stepId: string, response: Record<string, unknown>) => Promise<boolean>
 }) {
   if (!currentStep && liveSteps.length === 0) {
@@ -201,7 +203,7 @@ function LiveView({ currentStep, liveSteps, onSubmitResponse }: {
     return (
       <Card>
         <CardContent className="py-6 text-center text-gray-400 text-sm">
-          Ожидание следующего блока от ведущего…
+          Ведущий переключает задание…
         </CardContent>
       </Card>
     )
@@ -209,7 +211,7 @@ function LiveView({ currentStep, liveSteps, onSubmitResponse }: {
 
   return (
     <div className="space-y-3">
-      <StepCard step={currentStep} onSubmit={onSubmitResponse} highlighted />
+      <StepCard step={currentStep} onSubmit={onSubmitResponse} groupAssignment={groupAssignment} highlighted />
     </div>
   )
 }
@@ -261,26 +263,115 @@ function HomeworkView({ homeworkSteps, words, completed, onSubmitResponse, onCom
   )
 }
 
-function StepCard({ step, onSubmit, highlighted = false }: {
+// ── Shared small display helpers ────────────────────────────────
+function asString(v: unknown, fallback = ''): string {
+  return typeof v === 'string' ? v : fallback
+}
+function asNumber(v: unknown): number {
+  return typeof v === 'number' && !Number.isNaN(v) ? v : 0
+}
+function asStringArray(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+}
+
+function SentenceStarters({ items }: { items: string[] }) {
+  const visible = items.filter(Boolean)
+  if (visible.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {visible.map((s, i) => (
+        <span key={i} className="text-xs bg-gray-100 text-gray-600 rounded-full px-2.5 py-1">{s}</span>
+      ))}
+    </div>
+  )
+}
+
+function TimerBadge({ minutes }: { minutes: number }) {
+  if (!minutes) return null
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-amber-600 bg-amber-50 rounded-full px-2.5 py-1">
+      <Clock className="w-3 h-3" /> {minutes} мин.
+    </span>
+  )
+}
+
+// Pair/Group Work: this replaces the normal text/poll interaction entirely —
+// the actual "activity" happens live between participants, not as a
+// written submission.
+function GroupAssignmentCard({ type, content, assignment }: {
+  type: 'pair_work' | 'group_work'
+  content: Record<string, unknown>
+  assignment: ParticipantGroupAssignment | null
+}) {
+  const isPair = type === 'pair_work'
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-gray-700">{asString(content.task) || '—'}</p>
+      <SentenceStarters items={asStringArray(content.sentenceStarters)} />
+      <TimerBadge minutes={asNumber(content.timerMinutes)} />
+
+      {!assignment ? (
+        <div className="border border-dashed rounded-lg p-4 text-center text-gray-400 flex flex-col items-center gap-1.5">
+          <Users className="w-5 h-5" />
+          <p className="text-sm">Ведущий сейчас формирует {isPair ? 'пары' : 'группы'}…</p>
+        </div>
+      ) : (
+        <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4 space-y-2">
+          <p className="font-semibold text-indigo-800 text-sm">
+            {isPair ? 'Вы работаете в паре' : 'Ваша группа'}
+          </p>
+          <ul className="space-y-1">
+            {assignment.members.map((m) => (
+              <li key={m.participantId} className="text-sm text-indigo-900">{m.displayName}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StepCard({ step, onSubmit, highlighted = false, groupAssignment = null }: {
   step: LessonStepSnapshotData
   onSubmit: (stepId: string, response: Record<string, unknown>) => Promise<boolean>
   highlighted?: boolean
+  groupAssignment?: ParticipantGroupAssignment | null
 }) {
   const [answer, setAnswer] = useState('')
-  const [selectedOption, setSelectedOption] = useState<string | null>(null)
+  const [selectedOptions, setSelectedOptions] = useState<string[]>([])
+  const [quizAnswers, setQuizAnswers] = useState<number[]>([])
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const { toast } = useToast()
 
-  const content = step.content as Record<string, unknown>
+  const content = (step.content ?? {}) as Record<string, unknown>
+  const type = normalizeBlockType(step.type)
+
+  function toggleOption(opt: string) {
+    if (submitted) return
+    const allowMultiple = type === 'poll' && content.allowMultiple === true
+    setSelectedOptions((prev) => {
+      if (!allowMultiple) return [opt]
+      return prev.includes(opt) ? prev.filter((o) => o !== opt) : [...prev, opt]
+    })
+  }
 
   async function handleSubmit() {
     setSaving(true)
     let response: Record<string, unknown> = {}
 
-    if (step.type === 'poll') response = { selected: selectedOption }
-    else if (['writing_task', 'question', 'reflection', 'discussion', 'sharing'].includes(step.type)) response = { text: answer }
-    else response = { completed: true }
+    if (type === 'poll') {
+      const allowMultiple = content.allowMultiple === true
+      response = { selected: allowMultiple ? selectedOptions : selectedOptions[0] ?? null }
+    } else if (type === 'quiz') {
+      response = { answers: quizAnswers }
+    } else if (type === 'feedback') {
+      response = { rating: selectedOptions[0] ?? null, text: answer }
+    } else if (type === 'completion') {
+      response = { completed: true }
+    } else {
+      response = { text: answer }
+    }
 
     const ok = await onSubmit(step.id, response)
     if (ok) {
@@ -292,31 +383,72 @@ function StepCard({ step, onSubmit, highlighted = false }: {
     setSaving(false)
   }
 
+  // Pair/Group Work has no written response — render its own dedicated view.
+  if (type === 'pair_work' || type === 'group_work') {
+    return (
+      <Card className={highlighted ? 'border-indigo-300 shadow-md' : ''}>
+        <CardContent className="pt-5 space-y-4">
+          <StepHeader type={type} title={step.title} instructions={step.instructions} highlighted={highlighted} />
+          <GroupAssignmentCard type={type} content={content} assignment={groupAssignment ?? null} />
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <Card className={highlighted ? 'border-indigo-300 shadow-md' : ''}>
       <CardContent className="pt-5 space-y-4">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <Badge variant="secondary" className="text-xs">{getTypeLabel(step.type)}</Badge>
-            {highlighted && <Badge variant="default" className="text-xs">Текущий блок</Badge>}
-          </div>
-          <h3 className="font-semibold text-gray-900">{step.title}</h3>
-          {step.instructions && <p className="text-sm text-gray-500 mt-1">{step.instructions}</p>}
-        </div>
+        <StepHeader type={type} title={step.title} instructions={step.instructions} highlighted={highlighted} />
 
-        {/* Content-type specific display */}
-        {step.type === 'information' && content.body && (
-          <p className="text-sm text-gray-700 leading-relaxed">{content.body as string}</p>
+        {type === 'information' && (
+          <p className="text-sm text-gray-700 leading-relaxed">{asString(content.text ?? content.body)}</p>
         )}
 
-        {step.type === 'poll' && (content.options as string[])?.length > 0 && (
+        {(type === 'vocabulary' || type === 'flashcards') && (
+          <div className="space-y-2">
+            {(Array.isArray(content.words) ? content.words : Array.isArray(content.cards) ? content.cards : [])
+              .map((w: any, i: number) => (
+                <div key={i} className="flex gap-3 text-sm p-2 bg-gray-50 rounded-lg">
+                  <span className="font-medium">{w.term ?? w.front}</span>
+                  <span className="text-gray-400">—</span>
+                  <span className="text-gray-600">{w.translation ?? w.back}</span>
+                </div>
+              ))}
+          </div>
+        )}
+
+        {type === 'question' && (
+          <SentenceStarters items={asStringArray(content.sentenceStarters)} />
+        )}
+
+        {['discussion', 'sharing', 'icebreaker', 'word_challenge', 'writing_task'].includes(type) && (
+          <>
+            {type === 'word_challenge' && asStringArray(content.targetWords).length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {asStringArray(content.targetWords).map((w, i) => (
+                  <span key={i} className="text-xs font-medium bg-indigo-50 text-indigo-700 rounded-full px-2.5 py-1">{w}</span>
+                ))}
+              </div>
+            )}
+            <SentenceStarters items={asStringArray(content.sentenceStarters)} />
+            <TimerBadge minutes={asNumber(content.timerMinutes)} />
+          </>
+        )}
+
+        {type === 'reflection' && asStringArray(content.prompts).filter(Boolean).length > 0 && (
+          <ul className="list-disc list-inside space-y-1 text-sm text-gray-700">
+            {asStringArray(content.prompts).filter(Boolean).map((p, i) => <li key={i}>{p}</li>)}
+          </ul>
+        )}
+
+        {type === 'poll' && (Array.isArray(content.options) ? content.options : []).length > 0 && (
           <div className="space-y-2">
             {(content.options as string[]).map((opt) => (
               <button
                 key={opt}
-                onClick={() => !submitted && setSelectedOption(opt)}
+                onClick={() => toggleOption(opt)}
                 className={`w-full text-left px-4 py-2.5 rounded-lg border text-sm transition-colors ${
-                  selectedOption === opt
+                  selectedOptions.includes(opt)
                     ? 'border-indigo-500 bg-indigo-50 text-indigo-800 font-medium'
                     : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
                 } ${submitted ? 'cursor-not-allowed' : 'cursor-pointer'}`}
@@ -327,26 +459,66 @@ function StepCard({ step, onSubmit, highlighted = false }: {
           </div>
         )}
 
-        {['writing_task', 'question', 'reflection', 'discussion', 'sharing'].includes(step.type) && (
+        {type === 'quiz' && Array.isArray(content.questions) && (
+          <div className="space-y-4">
+            {(content.questions as any[]).map((q, qi) => (
+              <div key={qi} className="space-y-1.5">
+                <p className="text-sm font-medium text-gray-800">{qi + 1}. {q.question}</p>
+                <div className="space-y-1.5">
+                  {asStringArray(q.options).map((opt, oi) => (
+                    <button
+                      key={oi}
+                      disabled={submitted}
+                      onClick={() => setQuizAnswers((prev) => {
+                        const next = [...prev]
+                        next[qi] = oi
+                        return next
+                      })}
+                      className={`w-full text-left px-3 py-2 rounded-lg border text-sm ${
+                        quizAnswers[qi] === oi ? 'border-indigo-500 bg-indigo-50 text-indigo-800 font-medium' : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {type === 'feedback' && (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-700">{asString(content.ratingQuestion)}</p>
+            <div className="flex gap-2">
+              {asStringArray(content.options).map((opt) => (
+                <button
+                  key={opt}
+                  disabled={submitted}
+                  onClick={() => toggleOption(opt)}
+                  className={`text-2xl px-2 py-1 rounded-lg border ${
+                    selectedOptions.includes(opt) ? 'border-indigo-500 bg-indigo-50' : 'border-transparent'
+                  }`}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {['writing_task', 'question', 'reflection', 'discussion', 'sharing', 'icebreaker', 'word_challenge', 'feedback'].includes(type) && (
           <Textarea
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
-            placeholder="Введите ваш ответ…"
+            placeholder={type === 'feedback' ? 'Что можно улучшить? (необязательно)' : 'Введите ваш ответ…'}
             rows={4}
             disabled={submitted}
           />
         )}
 
-        {['vocabulary', 'flashcards'].includes(step.type) && (content.words as any[])?.length > 0 && (
-          <div className="space-y-2">
-            {(content.words as any[]).map((w: any, i: number) => (
-              <div key={i} className="flex gap-3 text-sm p-2 bg-gray-50 rounded-lg">
-                <span className="font-medium">{w.term}</span>
-                <span className="text-gray-400">—</span>
-                <span className="text-gray-600">{w.translation}</span>
-              </div>
-            ))}
-          </div>
+        {type === 'completion' && submitted && (
+          <p className="text-sm text-gray-600">{asString(content.completionMessage)}</p>
         )}
 
         {submitted ? (
@@ -355,14 +527,14 @@ function StepCard({ step, onSubmit, highlighted = false }: {
             Ответ сохранён
           </div>
         ) : (
-          step.type !== 'information' && (
+          type !== 'information' && (
             <Button
               size="sm"
               onClick={handleSubmit}
-              disabled={saving || (step.type === 'poll' && !selectedOption)}
+              disabled={saving || (type === 'poll' && selectedOptions.length === 0)}
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" /> : null}
-              Отправить
+              {type === 'completion' ? asString(content.buttonText, 'Выполнено') : 'Отправить'}
             </Button>
           )
         )}
@@ -371,12 +543,27 @@ function StepCard({ step, onSubmit, highlighted = false }: {
   )
 }
 
+function StepHeader({ type, title, instructions, highlighted }: {
+  type: string; title: string; instructions: string; highlighted: boolean
+}) {
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <Badge variant="secondary" className="text-xs">{BLOCK_TYPE_LABELS[normalizeBlockType(type)]}</Badge>
+        {highlighted && <Badge variant="default" className="text-xs">Текущий блок</Badge>}
+      </div>
+      <h3 className="font-semibold text-gray-900">{title}</h3>
+      {instructions && <p className="text-sm text-gray-500 mt-1">{instructions}</p>}
+    </div>
+  )
+}
+
 function CompletedView({ status }: { status: string }) {
   return (
     <div className="text-center py-16">
       <CheckCircle className="w-14 h-14 text-green-500 mx-auto mb-4" />
       <h2 className="text-xl font-bold text-gray-900">
-        {status === 'cancelled' ? 'Сессия отменена' : 'Сессия завершена'}
+        {status === 'cancelled' ? 'Сессия отменена' : 'Живая сессия завершена'}
       </h2>
       <p className="text-gray-500 text-sm mt-2">Спасибо за участие!</p>
     </div>
@@ -426,15 +613,3 @@ function ErrorScreen({ error, onRetry, onLeave }: { error: string; onRetry: () =
     </div>
   )
 }
-
-function getTypeLabel(type: string) {
-  const map: Record<string, string> = {
-    information: 'Информация', vocabulary: 'Слова', question: 'Вопрос',
-    poll: 'Опрос', discussion: 'Дискуссия', pair_task: 'Задание в парах',
-    group_task: 'Групповое задание', sharing: 'Делимся', word_challenge: 'Вызов',
-    reflection: 'Рефлексия', flashcards: 'Карточки', writing_task: 'Письмо',
-    quiz: 'Квиз', feedback: 'Обратная связь', completion: 'Завершение',
-  }
-  return map[type] ?? type
-}
-

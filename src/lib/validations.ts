@@ -66,6 +66,14 @@ export const submitResponseSchema = z.object({
   response: z.record(z.unknown()),
 })
 
+// ── Random pair/group assignment ──────────────────────────────
+export const generateGroupAssignmentSchema = z.object({
+  sessionId: z.string().uuid(),
+  lessonStepId: z.string().uuid(),
+  assignmentType: z.enum(['pair_work', 'group_work']),
+  targetGroupSize: z.number().int().min(2).max(10).optional(),
+})
+
 // ── Session word ──────────────────────────────────────────────
 export const addWordSchema = z.object({
   term: z.string().min(1).max(100),

@@ -7,7 +7,7 @@ import type { ParticipantClaims } from '@/types'
 const COOKIE_NAME = 'riseup_participant'
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
 
-function getSecret(): Uint8Array {
+function getSecret() {
   const secret = process.env.PARTICIPANT_TOKEN_SECRET
   if (!secret || secret.length < 32) {
     throw new Error('PARTICIPANT_TOKEN_SECRET must be at least 32 characters')

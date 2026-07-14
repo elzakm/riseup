@@ -2,7 +2,7 @@
  * Test 3: Host starts live session — participant sees it in real time
  */
 import { test, expect, type Browser } from '@playwright/test'
-import { loginAsHost, createLesson, createSessionForLesson, joinAsParticipant } from './helpers'
+import { loginAsHost, createLesson, createSessionForLesson, joinAsParticipant, addBlock, saveBlockEditor } from './helpers'
 
 test.describe('Host starts live session', () => {
   test('Participant automatically sees "Сессия идёт сейчас" without refresh', async ({ browser }) => {
@@ -15,11 +15,10 @@ test.describe('Host starts live session', () => {
       // Host setup
       await loginAsHost(hostPage)
       const lessonId = await createLesson(hostPage, `Live Session Test — ${Date.now()}`)
-      // Add a live step
-      await hostPage.click('button:has-text("Живая сессия")')
-      await hostPage.click('button:has-text("Добавить блок")')
+      // Add a live step via the visual block picker
+      await addBlock(hostPage, 'live', 'Discussion')
       await hostPage.fill('input[placeholder*="Например"]', 'Дискуссия')
-      await hostPage.click('button:has-text("Сохранить")')
+      await saveBlockEditor(hostPage)
       await hostPage.waitForTimeout(1500)
 
       const { code, sessionId } = await createSessionForLesson(hostPage, lessonId)

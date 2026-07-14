@@ -42,6 +42,12 @@ export function useParticipantSession(sessionId: string) {
       .channel(`session:${sessionId}`)
       .on('broadcast', { event: 'session_update' }, (payload) => {
         const event = payload.payload as BroadcastEvent
+        if (event.type === 'GROUPS_UPDATED') {
+          // Group membership needs a fresh fetch (it's not embedded in the
+          // broadcast payload), so just re-pull full state from the server.
+          fetchState()
+          return
+        }
         setState((prev) => {
           if (!prev) return prev
           switch (event.type) {
@@ -58,6 +64,7 @@ export function useParticipantSession(sessionId: string) {
               return {
                 ...prev,
                 session: { ...prev.session, current_step_id: event.stepId },
+                groupAssignment: null,
               }
             case 'WORD_ADDED':
               return {

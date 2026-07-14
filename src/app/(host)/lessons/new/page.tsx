@@ -1,6 +1,4 @@
 'use client'
-import { useFormState, useFormStatus } from 'react-dom'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createLesson } from '@/app/actions/lessons'
 import { Button } from '@/components/ui/button'
@@ -17,7 +15,6 @@ export default function NewLessonPage() {
   const [level, setLevel] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const router = useRouter()
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()

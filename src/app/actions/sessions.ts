@@ -298,6 +298,6 @@ async function recordEvent(
     event_type: eventType,
     actor_type: actorType,
     actor_id: actorId,
-    payload,
+    payload: payload as any,
   })
 }

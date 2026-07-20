@@ -29,10 +29,12 @@ test.describe('Multiple blocks coexist', () => {
     await expect(page.getByText('Наша парная работа')).toBeVisible()
 
     // Each block kept its own type badge — none overwrote another's type.
+    // Scoped per-row: the page also has its own always-visible quick-add chips
+    // with the same block-type labels, which a bare page-wide text match would also hit.
     const rows = page.locator('div.bg-white.border.rounded-xl')
     await expect(rows).toHaveCount(3)
-    await expect(page.getByText('Poll', { exact: true })).toBeVisible()
-    await expect(page.getByText('Discussion', { exact: true })).toBeVisible()
-    await expect(page.getByText('Pair Work', { exact: true })).toBeVisible()
+    await expect(rows.filter({ hasText: 'Наш опрос' })).toContainText('Poll')
+    await expect(rows.filter({ hasText: 'Наша дискуссия' })).toContainText('Discussion')
+    await expect(rows.filter({ hasText: 'Наша парная работа' })).toContainText('Pair Work')
   })
 })

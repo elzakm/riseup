@@ -35,7 +35,9 @@ test.describe('Pair Work random assignment', () => {
       await hostPage.click('button:has-text("Начать живую сессию")')
       await hostPage.waitForTimeout(1000)
 
-      await expect(hostPage.getByText('Обсудите последнюю поездку')).toBeVisible()
+      // .first(): the task text is rendered in more than one place on the host's
+      // live-session view (current-step heading, blocks list), making it ambiguous.
+      await expect(hostPage.getByText('Обсудите последнюю поездку').first()).toBeVisible()
       await hostPage.click('button:has-text("Сформировать пары")')
       await hostPage.waitForTimeout(1000)
 

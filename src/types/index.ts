@@ -242,6 +242,8 @@ export interface SessionStateForParticipant {
   snapshot: { lesson: LessonSnapshotData } | null
   words: Pick<SessionWord, 'id' | 'term' | 'translation' | 'example'>[]
   groupAssignment: ParticipantGroupAssignment | null
+  // Keyed by lesson_step_id, so a reload can restore what was already answered.
+  responses: Record<string, Record<string, unknown>>
 }
 
 // ── Lesson snapshot stored in session_lesson_snapshots ────────

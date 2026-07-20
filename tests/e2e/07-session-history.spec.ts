@@ -2,7 +2,7 @@
  * Test 7: Session history remains correct even after lesson is edited
  */
 import { test, expect } from '@playwright/test'
-import { loginAsHost, createLesson, createSessionForLesson } from './helpers'
+import { loginAsHost, createLesson, createSessionForLesson, addBlock } from './helpers'
 
 test.describe('Session history is immutable', () => {
   test('Editing the original lesson does not change the completed session snapshot', async ({ page }) => {
@@ -11,9 +11,9 @@ test.describe('Session history is immutable', () => {
     const originalTitle = `History Snapshot Test — ${Date.now()}`
     const lessonId = await createLesson(page, originalTitle)
 
-    // Add a live block
-    await page.click('button:has-text("Живая сессия")')
-    await page.click('button:has-text("Добавить блок")')
+    // Add a live block via the visual block picker (this test predates it and
+    // never selected a block type, so the title input never appeared)
+    await addBlock(page, 'live', 'Discussion')
     await page.fill('input[placeholder*="Например"]', 'Original Block Title')
     await page.click('button:has-text("Сохранить")')
     await page.waitForTimeout(1500)
@@ -38,8 +38,10 @@ test.describe('Session history is immutable', () => {
     await page.waitForTimeout(2000) // autosave
 
     // Open session history — snapshot title should be original
+    // .first(): the title is rendered in more than one place on this page
+    // (page heading plus the embedded lesson-snapshot card).
     await page.goto(`/history/${sessionId}`)
-    await expect(page.getByText(originalTitle)).toBeVisible()
+    await expect(page.getByText(originalTitle).first()).toBeVisible()
     // The changed title should NOT appear in the snapshot
     await expect(page.getByText('CHANGED TITLE')).not.toBeVisible()
     // Responses, participants, words all still present (not deleted)

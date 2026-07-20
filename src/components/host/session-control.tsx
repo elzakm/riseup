@@ -45,6 +45,16 @@ export function HostSessionControl({ session: initialSession, snapshot, particip
   const [addWordOpen, setAddWordOpen] = useState(false)
   const [connected, setConnected] = useState(true)
 
+  // router.refresh() (called after the host's own actions, see run() below) re-fetches
+  // these as new props but does not remount this component, so useState's initial
+  // value is never revisited on its own — resync local state whenever it happens.
+  useEffect(() => { setSession(initialSession) }, [initialSession])
+  useEffect(() => { setParticipants(initialParticipants) }, [initialParticipants])
+  useEffect(() => { setWords(initialWords) }, [initialWords])
+  useEffect(() => {
+    setGroupSets(Object.fromEntries(initialGroupSets.map((gs) => [gs.lessonStepId, gs])))
+  }, [initialGroupSets])
+
   const lessonData = snapshot?.lesson_snapshot?.lesson
   const liveSteps: LessonStepSnapshotData[] = (lessonData?.steps ?? [])
     .filter((s: any) => s.phase === 'live')

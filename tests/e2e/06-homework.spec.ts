@@ -46,11 +46,15 @@ test.describe('Homework flow', () => {
       await participantPage.click('button:has-text("Отправить")')
       await participantPage.waitForTimeout(500)
       await participantPage.click('button:has-text("Выполнено")')
-      await expect(participantPage.getByText('Домашняя работа выполнена!')).toBeVisible({ timeout: 5000 })
+      // .first(): the same text also appears in the toast notification's aria-live
+      // announcement region while it's still showing, making the raw text ambiguous.
+      await expect(participantPage.getByText('Домашняя работа выполнена!').first()).toBeVisible({ timeout: 5000 })
 
       // Reload — status persists
       await participantPage.reload()
-      await expect(participantPage.getByText('Домашняя работа выполнена!')).toBeVisible({ timeout: 5000 })
+      // .first(): the same text also appears in the toast notification's aria-live
+      // announcement region while it's still showing, making the raw text ambiguous.
+      await expect(participantPage.getByText('Домашняя работа выполнена!').first()).toBeVisible({ timeout: 5000 })
 
       // Host can see completion status
       await hostPage.reload()

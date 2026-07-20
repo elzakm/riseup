@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
 
     const admin = createAdminClient()
 
-    const [{ data: session }, { data: participant }, { data: snapshot }, { data: words }] = await Promise.all([
+    const [{ data: session }, { data: participant }, { data: snapshot }, { data: words }, { data: responses }] = await Promise.all([
       admin.from('sessions')
         .select('id, status, current_step_id, title, join_code')
         .eq('id', claims.sessionId)
@@ -73,6 +73,9 @@ export async function GET(request: NextRequest) {
         .select('id, term, translation, example')
         .eq('session_id', claims.sessionId)
         .order('created_at'),
+      admin.from('participant_responses')
+        .select('lesson_step_id, response')
+        .eq('participant_id', claims.participantId),
     ])
 
     if (!session || !participant) {
@@ -103,6 +106,7 @@ export async function GET(request: NextRequest) {
       snapshot: snapshot ? (snapshot.lesson_snapshot as any) : null,
       words: words ?? [],
       groupAssignment,
+      responses: Object.fromEntries((responses ?? []).map((r) => [r.lesson_step_id, r.response as Record<string, unknown>])),
     }
 
     return NextResponse.json(state)

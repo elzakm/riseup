@@ -39,14 +39,18 @@ test.describe('Multiple lessons persist', () => {
     // Archiving lesson B does not affect lesson A
     await page.goto('/lessons')
     const lessonBRow = page.locator(`[href="/lessons/${idB}"]`).locator('..').locator('..')
-    const moreBtn = lessonBRow.locator('button[aria-label="Действия"]')
+    const moreBtn = lessonBRow.getByRole('button', { name: 'Действия' })
     await moreBtn.click()
-    await page.getByText('В архив').click()
+    // getByRole scoped to the menuitem: a bare text match also hits every already-
+    // archived lesson's "В архиве" status badge (substring match), and this dev
+    // database has many of those accumulated from earlier test runs.
+    await page.getByRole('menuitem', { name: 'В архив' }).click()
     await page.waitForTimeout(1000)
 
     // Lesson A still active
     await expect(page.getByText(titleA)).toBeVisible()
-    // Lesson B is in archived section
-    await expect(page.getByText('В архиве')).toBeVisible()
+    // Lesson B is now archived — scoped to its own row since this dev database
+    // has many other already-archived lessons carrying the same status badge.
+    await expect(lessonBRow.getByText('В архиве')).toBeVisible()
   })
 })

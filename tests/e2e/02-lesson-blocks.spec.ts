@@ -20,14 +20,17 @@ test.describe('Block picker', () => {
     }
 
     // Switching the in-modal phase filter to Homework reveals homework-only types.
-    await page.click('button:has-text("Домашняя работа")')
+    // Scoped to the dialog: the underlying page has its own same-labelled phase
+    // tab sitting behind the modal overlay, which a bare text selector would also match.
+    const dialog = page.locator('[role="dialog"]')
+    await dialog.getByRole('button', { name: 'Домашняя работа' }).click()
     for (const name of ['Reflection', 'Writing Task']) {
       await expect(page.getByText(name, { exact: true }).first()).toBeVisible()
     }
 
     // Switch back to Live and add Poll in 1 click via the quick-add chip.
-    await page.click('button:has-text("Живая сессия")')
-    await page.click('button:has-text("Poll")')
+    await dialog.getByRole('button', { name: 'Живая сессия' }).click()
+    await dialog.getByRole('button', { name: 'Poll', exact: true }).click()
 
     // Block was created, saved to the DB, and its editor opened automatically.
     await expect(page.getByRole('heading', { name: 'Редактировать блок' })).toBeVisible()

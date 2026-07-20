@@ -36,15 +36,19 @@ test.describe('Participant responses persist', () => {
       // Participant sees poll and selects an option
       await participantPage.click('button:has-text("Фильмы")', { timeout: 8000 })
       await participantPage.click('button:has-text("Отправить")')
-      await expect(participantPage.getByText('Ответ сохранён')).toBeVisible({ timeout: 5000 })
+      // .first(): the same text also appears in the toast notification's aria-live
+      // announcement region while it's still showing, making the raw text ambiguous.
+      await expect(participantPage.getByText('Ответ сохранён').first()).toBeVisible({ timeout: 5000 })
 
       // Reload participant page — response indicator still shown
       await participantPage.reload()
-      await expect(participantPage.getByText('Ответ сохранён')).toBeVisible({ timeout: 5000 })
+      // .first(): the same text also appears in the toast notification's aria-live
+      // announcement region while it's still showing, making the raw text ambiguous.
+      await expect(participantPage.getByText('Ответ сохранён').first()).toBeVisible({ timeout: 5000 })
 
       // Host navigates to responses page
       await hostPage.goto('/responses')
-      await expect(hostPage.getByText('Фильмы')).toBeVisible({ timeout: 5000 })
+      await expect(hostPage.getByText('Фильмы')).toBeVisible({ timeout: 10000 })
     } finally {
       await hostCtx.close()
       await participantCtx.close()

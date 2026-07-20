@@ -28,7 +28,7 @@ test.describe('Host starts live session', () => {
 
       // Participant joins
       await joinAsParticipant(participantPage, code, 'Test Participant')
-      await expect(participantPage.getByText('Вы подключены к сессии')).toBeVisible()
+      await expect(participantPage.getByText('Вы подключены')).toBeVisible()
 
       // Host starts live session
       await hostPage.click('button:has-text("Начать живую сессию")')

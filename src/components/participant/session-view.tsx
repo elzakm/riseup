@@ -37,7 +37,7 @@ export function ParticipantSessionView({ sessionId }: { sessionId: string }) {
     return <LoadingScreen />
   }
 
-  const { session, participant, snapshot, words, groupAssignment } = state
+  const { session, participant, snapshot, words, groupAssignment, responses } = state
   const steps = snapshot?.lesson?.steps ?? []
   const liveSteps = steps.filter((s) => s.phase === 'live').sort((a, b) => a.position - b.position)
   const prepareSteps = steps.filter((s) => s.phase === 'prepare').sort((a, b) => a.position - b.position)
@@ -74,6 +74,7 @@ export function ParticipantSessionView({ sessionId }: { sessionId: string }) {
             participantName={participant.display_name}
             sessionCode={session.join_code}
             onSubmitResponse={submitResponse}
+            responses={responses}
           />
         )}
 
@@ -84,6 +85,7 @@ export function ParticipantSessionView({ sessionId }: { sessionId: string }) {
             liveSteps={liveSteps}
             groupAssignment={groupAssignment}
             onSubmitResponse={submitResponse}
+            responses={responses}
           />
         )}
 
@@ -94,6 +96,7 @@ export function ParticipantSessionView({ sessionId }: { sessionId: string }) {
             words={words}
             completed={!!participant.homework_completed_at}
             onSubmitResponse={submitResponse}
+            responses={responses}
             onComplete={async () => {
               const ok = await completeHomework()
               if (ok) toast({ title: 'Домашняя работа выполнена!' })
@@ -144,11 +147,12 @@ function StatusBanner({ status, participantName }: { status: string; participant
   return null
 }
 
-function LobbyView({ prepareSteps, participantName, sessionCode, onSubmitResponse }: {
+function LobbyView({ prepareSteps, participantName, sessionCode, onSubmitResponse, responses }: {
   prepareSteps: LessonStepSnapshotData[]
   participantName: string
   sessionCode: string
   onSubmitResponse: (stepId: string, response: Record<string, unknown>) => Promise<boolean>
+  responses: Record<string, Record<string, unknown>>
 }) {
   return (
     <div className="space-y-4">
@@ -166,7 +170,7 @@ function LobbyView({ prepareSteps, participantName, sessionCode, onSubmitRespons
           </h2>
           <div className="space-y-3">
             {prepareSteps.map((step) => (
-              <StepCard key={step.id} step={step} onSubmit={onSubmitResponse} />
+              <StepCard key={step.id} step={step} onSubmit={onSubmitResponse} existingResponse={responses[step.id] ?? null} />
             ))}
           </div>
         </div>
@@ -182,11 +186,12 @@ function LobbyView({ prepareSteps, participantName, sessionCode, onSubmitRespons
   )
 }
 
-function LiveView({ currentStep, liveSteps, groupAssignment, onSubmitResponse }: {
+function LiveView({ currentStep, liveSteps, groupAssignment, onSubmitResponse, responses }: {
   currentStep: LessonStepSnapshotData | null
   liveSteps: LessonStepSnapshotData[]
   groupAssignment: ParticipantGroupAssignment | null
   onSubmitResponse: (stepId: string, response: Record<string, unknown>) => Promise<boolean>
+  responses: Record<string, Record<string, unknown>>
 }) {
   if (!currentStep && liveSteps.length === 0) {
     return (
@@ -211,17 +216,18 @@ function LiveView({ currentStep, liveSteps, groupAssignment, onSubmitResponse }:
 
   return (
     <div className="space-y-3">
-      <StepCard step={currentStep} onSubmit={onSubmitResponse} groupAssignment={groupAssignment} highlighted />
+      <StepCard step={currentStep} onSubmit={onSubmitResponse} groupAssignment={groupAssignment} existingResponse={responses[currentStep.id] ?? null} highlighted />
     </div>
   )
 }
 
-function HomeworkView({ homeworkSteps, words, completed, onSubmitResponse, onComplete }: {
+function HomeworkView({ homeworkSteps, words, completed, onSubmitResponse, onComplete, responses }: {
   homeworkSteps: LessonStepSnapshotData[]
   words: any[]
   completed: boolean
   onSubmitResponse: (stepId: string, response: Record<string, unknown>) => Promise<boolean>
   onComplete: () => void
+  responses: Record<string, Record<string, unknown>>
 }) {
   if (completed) {
     return (
@@ -252,7 +258,7 @@ function HomeworkView({ homeworkSteps, words, completed, onSubmitResponse, onCom
       )}
 
       {homeworkSteps.map((step) => (
-        <StepCard key={step.id} step={step} onSubmit={onSubmitResponse} />
+        <StepCard key={step.id} step={step} onSubmit={onSubmitResponse} existingResponse={responses[step.id] ?? null} />
       ))}
 
       <Button size="lg" className="w-full" onClick={onComplete}>
@@ -331,21 +337,34 @@ function GroupAssignmentCard({ type, content, assignment }: {
   )
 }
 
-function StepCard({ step, onSubmit, highlighted = false, groupAssignment = null }: {
+function StepCard({ step, onSubmit, highlighted = false, groupAssignment = null, existingResponse = null }: {
   step: LessonStepSnapshotData
   onSubmit: (stepId: string, response: Record<string, unknown>) => Promise<boolean>
   highlighted?: boolean
   groupAssignment?: ParticipantGroupAssignment | null
+  existingResponse?: Record<string, unknown> | null
 }) {
-  const [answer, setAnswer] = useState('')
-  const [selectedOptions, setSelectedOptions] = useState<string[]>([])
-  const [quizAnswers, setQuizAnswers] = useState<number[]>([])
-  const [submitted, setSubmitted] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const { toast } = useToast()
-
   const content = (step.content ?? {}) as Record<string, unknown>
   const type = normalizeBlockType(step.type)
+
+  // Restores what was already answered, so a reload doesn't show a blank form
+  // for a response that's already saved server-side.
+  const [answer, setAnswer] = useState(() => typeof existingResponse?.text === 'string' ? existingResponse.text : '')
+  const [selectedOptions, setSelectedOptions] = useState<string[]>(() => {
+    if (!existingResponse) return []
+    if (type === 'poll') {
+      const sel = existingResponse.selected
+      if (Array.isArray(sel)) return sel as string[]
+      return typeof sel === 'string' ? [sel] : []
+    }
+    if (type === 'feedback' && typeof existingResponse.rating === 'string') return [existingResponse.rating]
+    return []
+  })
+  const [quizAnswers, setQuizAnswers] = useState<number[]>(() =>
+    Array.isArray(existingResponse?.answers) ? existingResponse.answers as number[] : [])
+  const [submitted, setSubmitted] = useState(!!existingResponse)
+  const [saving, setSaving] = useState(false)
+  const { toast } = useToast()
 
   function toggleOption(opt: string) {
     if (submitted) return

@@ -10,7 +10,10 @@ export async function loginAsHost(page: Page, email = HOST_EMAIL, password = HOS
   await page.fill('#email', email)
   await page.fill('#password', password)
   await page.click('button[type="submit"]')
-  await page.waitForURL('/dashboard', { timeout: 10_000 })
+  // 20s, not 10s: this is the first navigation many tests make, and in `next dev`
+  // (not present in a production build) an as-yet-uncompiled route can take a
+  // cold-compile hit on top of the actual redirect before the URL/load event lands.
+  await page.waitForURL('/dashboard', { timeout: 20_000 })
 }
 
 export async function createLesson(page: Page, title: string): Promise<string> {

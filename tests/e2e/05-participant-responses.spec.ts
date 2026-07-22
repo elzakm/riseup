@@ -47,8 +47,11 @@ test.describe('Participant responses persist', () => {
       await expect(participantPage.getByText('Ответ сохранён').first()).toBeVisible({ timeout: 5000 })
 
       // Host navigates to responses page
+      // .first(): /responses lists history across all of this host's recent
+      // sessions, so a repeat run of this same test (or a real host reusing
+      // the same poll option) can legitimately produce more than one match.
       await hostPage.goto('/responses')
-      await expect(hostPage.getByText('Фильмы')).toBeVisible({ timeout: 10000 })
+      await expect(hostPage.getByText('Фильмы').first()).toBeVisible({ timeout: 10000 })
     } finally {
       await hostCtx.close()
       await participantCtx.close()

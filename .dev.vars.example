@@ -1,0 +1,17 @@
+# ============================================================
+# RiseUp — Cloudflare local dev vars
+# Copy this file to .dev.vars and fill in your values (same values as
+# .env.local). NEVER commit .dev.vars to version control.
+#
+# Used by `npm run preview:cloudflare` (opennextjs-cloudflare preview /
+# wrangler dev), which runs the app in the actual Workers runtime locally.
+# Plain `next dev` still reads .env.local, not this file.
+# ============================================================
+
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
+PARTICIPANT_TOKEN_SECRET=replace-with-at-least-32-random-chars
+# Default port for `npm run preview:cloudflare` — check terminal output,
+# wrangler will pick a different port if 8787 is already in use.
+NEXT_PUBLIC_APP_URL=http://localhost:8787

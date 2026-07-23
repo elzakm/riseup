@@ -96,6 +96,30 @@ The app is a standard Next.js project — it deploys to any platform that suppor
 
 ---
 
+## Deployment (Cloudflare Workers)
+
+This app requires Cloudflare **Workers** (via the OpenNext adapter), not Pages —
+it has API routes, Server Actions, middleware, and fully dynamic
+cookie-based rendering throughout, none of which a static Pages deployment
+can serve.
+
+1. `npm run build:cloudflare` to build, `npm run preview:cloudflare` to test
+   locally under the real Workers runtime first (reads `.dev.vars`, copy from
+   `.dev.vars.example`).
+2. Set the same 5 variables from `.env.example` as Worker secrets — via
+   `npx wrangler secret put <NAME>` per variable, or in the Cloudflare
+   Dashboard under Workers & Pages → your worker → Settings → Variables and
+   Secrets. Set `NEXT_PUBLIC_APP_URL` to your real `*.workers.dev` or custom
+   domain, not `localhost`.
+3. `npm run deploy:cloudflare` to ship.
+
+`@opennextjs/cloudflare` is pinned to an exact version (`1.15.0`, not `^1.15.0`)
+in `package.json` because newer adapter releases require Next.js ≥15.5.21;
+bumping either independently will break the build — upgrade both together
+deliberately if you ever do this.
+
+---
+
 ## Architecture Overview
 
 ```

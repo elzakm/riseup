@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { BookOpen, PlayCircle, Users, Clock, Plus, ArrowRight } from 'lucide-react'
+import { BookOpen, PlayCircle, Clock, Plus, ArrowRight } from 'lucide-react'
 import { formatDateTime, sessionStatusLabel } from '@/lib/utils'
 
 export default async function DashboardPage() {

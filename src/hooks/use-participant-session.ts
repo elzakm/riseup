@@ -42,6 +42,12 @@ export function useParticipantSession(sessionId: string) {
       .channel(`session:${sessionId}`)
       .on('broadcast', { event: 'session_update' }, (payload) => {
         const event = payload.payload as BroadcastEvent
+        if (event.type === 'GROUPS_UPDATED') {
+          // Group membership needs a fresh fetch (it's not embedded in the
+          // broadcast payload), so just re-pull full state from the server.
+          fetchState()
+          return
+        }
         setState((prev) => {
           if (!prev) return prev
           switch (event.type) {
@@ -58,6 +64,7 @@ export function useParticipantSession(sessionId: string) {
               return {
                 ...prev,
                 session: { ...prev.session, current_step_id: event.stepId },
+                groupAssignment: null,
               }
             case 'WORD_ADDED':
               return {
@@ -72,6 +79,10 @@ export function useParticipantSession(sessionId: string) {
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           setConnectionStatus('connected')
+          // Broadcasts aren't replayed to a channel that wasn't subscribed yet, so a
+          // status/step change the host triggers while this handshake is still in
+          // flight would otherwise be missed until the 30s heartbeat. Resync now.
+          fetchState()
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           setConnectionStatus('reconnecting')
         } else if (status === 'CLOSED') {
@@ -81,8 +92,10 @@ export function useParticipantSession(sessionId: string) {
 
     channelRef.current = channel as any
 
-    // Heartbeat: refresh state every 30s as fallback
-    const heartbeat = setInterval(fetchState, 30_000)
+    // Heartbeat: refresh state as a fallback in case a broadcast is missed
+    // (e.g. sent in the narrow window right around a reconnect). 30s left too
+    // long a stale window for a live classroom session, so poll more often.
+    const heartbeat = setInterval(fetchState, 5_000)
 
     return () => {
       clearInterval(heartbeat)

@@ -2,7 +2,7 @@
  * Test 4: Host changes step — participant sees new block; refresh preserves it.
  */
 import { test, expect } from '@playwright/test'
-import { loginAsHost, createLesson, createSessionForLesson, joinAsParticipant } from './helpers'
+import { loginAsHost, createLesson, createSessionForLesson, joinAsParticipant, addBlock, saveBlockEditor } from './helpers'
 
 test.describe('Host changes steps', () => {
   test('Participant receives step change without refresh; refreshing retains it', async ({ browser }) => {
@@ -15,12 +15,12 @@ test.describe('Host changes steps', () => {
       await loginAsHost(hostPage)
       const lessonId = await createLesson(hostPage, `Step Change Test — ${Date.now()}`)
 
-      // Add two live blocks
-      await hostPage.click('button:has-text("Живая сессия")')
-      for (const blockTitle of ['Блок 1 — Дискуссия', 'Блок 2 — Опрос']) {
-        await hostPage.click('button:has-text("Добавить блок")')
+      // Add two live blocks via the visual block picker
+      const blocks: [string, string][] = [['Discussion', 'Блок 1 — Дискуссия'], ['Poll', 'Блок 2 — Опрос']]
+      for (const [type, blockTitle] of blocks) {
+        await addBlock(hostPage, 'live', type)
         await hostPage.fill('input[placeholder*="Например"]', blockTitle)
-        await hostPage.click('button:has-text("Сохранить")')
+        await saveBlockEditor(hostPage)
         await hostPage.waitForTimeout(1000)
       }
 

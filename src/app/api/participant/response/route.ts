@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
           session_id: claims.sessionId,
           participant_id: claims.participantId,
           lesson_step_id: parsed.data.lesson_step_id,
-          response: parsed.data.response,
+          response: parsed.data.response as any,
           submitted_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },

@@ -36,7 +36,7 @@ export async function upsertStep(input: unknown) {
     // Update existing step — only update the provided fields
     const { error } = await supabase
       .from('lesson_steps')
-      .update(rest)
+      .update(rest as any)
       .eq('id', id)
       .eq('lesson_id', lesson_id)
       .is('deleted_at', null)
@@ -53,7 +53,7 @@ export async function upsertStep(input: unknown) {
   // Create new step
   const { data: step, error } = await supabase
     .from('lesson_steps')
-    .insert({ lesson_id, ...rest })
+    .insert({ lesson_id, ...rest } as any)
     .select('id')
     .single()
 

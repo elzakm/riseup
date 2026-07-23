@@ -1,5 +1,4 @@
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { HostSidebar } from '@/components/host/sidebar'
 
@@ -16,7 +15,7 @@ export default async function HostLayout({ children }: { children: React.ReactNo
 
   return (
     <div className="min-h-screen flex bg-gray-50">
-      <HostSidebar displayName={profile?.display_name ?? user.email ?? 'Host'} userId={user.id} />
+      <HostSidebar displayName={profile?.display_name ?? user.email ?? 'Host'} />
       <main className="flex-1 min-w-0 overflow-auto">
         {children}
       </main>

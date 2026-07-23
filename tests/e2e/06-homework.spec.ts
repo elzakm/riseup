@@ -2,7 +2,7 @@
  * Test 6: Live session ends → homework opens automatically → host sees completion
  */
 import { test, expect } from '@playwright/test'
-import { loginAsHost, createLesson, createSessionForLesson, joinAsParticipant } from './helpers'
+import { loginAsHost, createLesson, createSessionForLesson, joinAsParticipant, addBlock, saveBlockEditor } from './helpers'
 
 test.describe('Homework flow', () => {
   test('Host ending live session automatically opens homework for participant', async ({ browser }) => {
@@ -15,14 +15,11 @@ test.describe('Homework flow', () => {
       await loginAsHost(hostPage)
       const lessonId = await createLesson(hostPage, `Homework Test — ${Date.now()}`)
 
-      // Add a homework block
-      await hostPage.click('button:has-text("Домашняя работа")')
-      await hostPage.click('button:has-text("Добавить блок")')
-      const typeSelect = hostPage.locator('select').first()
-      await typeSelect.selectOption('writing_task')
+      // Add a homework block via the visual block picker
+      await addBlock(hostPage, 'homework', 'Writing Task')
       await hostPage.fill('input[placeholder*="Например"]', 'Письменное задание')
-      await hostPage.fill('textarea[placeholder*="задание"]', 'Опишите ваш опыт изучения языка')
-      await hostPage.click('button:has-text("Сохранить")')
+      await hostPage.fill('textarea[placeholder*="Что написать"]', 'Опишите ваш опыт изучения языка')
+      await saveBlockEditor(hostPage)
       await hostPage.waitForTimeout(1500)
 
       const { code, sessionId } = await createSessionForLesson(hostPage, lessonId)
@@ -49,15 +46,19 @@ test.describe('Homework flow', () => {
       await participantPage.click('button:has-text("Отправить")')
       await participantPage.waitForTimeout(500)
       await participantPage.click('button:has-text("Выполнено")')
-      await expect(participantPage.getByText('Домашняя работа выполнена!')).toBeVisible({ timeout: 5000 })
+      // .first(): the same text also appears in the toast notification's aria-live
+      // announcement region while it's still showing, making the raw text ambiguous.
+      await expect(participantPage.getByText('Домашняя работа выполнена!').first()).toBeVisible({ timeout: 5000 })
 
       // Reload — status persists
       await participantPage.reload()
-      await expect(participantPage.getByText('Домашняя работа выполнена!')).toBeVisible({ timeout: 5000 })
+      // .first(): the same text also appears in the toast notification's aria-live
+      // announcement region while it's still showing, making the raw text ambiguous.
+      await expect(participantPage.getByText('Домашняя работа выполнена!').first()).toBeVisible({ timeout: 5000 })
 
       // Host can see completion status
       await hostPage.reload()
-      await expect(hostPage.getByRole('img', { hidden: true })).toBeTruthy() // CheckCircle icon next to participant
+      await expect(hostPage.getByRole('img', { includeHidden: true })).toBeTruthy() // CheckCircle icon next to participant
     } finally {
       await hostCtx.close()
       await participantCtx.close()

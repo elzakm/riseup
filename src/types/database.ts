@@ -1,5 +1,13 @@
 // Auto-maintained type definitions for the Supabase schema.
-// Keep in sync with supabase/migrations/001_initial_schema.sql.
+// Keep in sync with supabase/migrations/001_initial_schema.sql and
+// supabase/migrations/002_block_builder_and_group_assignments.sql.
+//
+// NOTE: each table below carries `Relationships: []`, and `public` carries
+// `Views`/`Functions`, purely to satisfy postgrest-js's GenericSchema /
+// GenericTable constraints (required since @supabase/postgrest-js 2.x) —
+// without them the whole schema fails its generic bound and every
+// `.from(...)` query silently resolves to `never`. This is type-level only
+// and has no effect on runtime queries or embedded-resource selects.
 
 export type Json =
   | string
@@ -32,6 +40,7 @@ export interface Database {
           role?: 'host' | 'admin'
           updated_at?: string
         }
+        Relationships: []
       }
       lessons: {
         Row: {
@@ -73,6 +82,7 @@ export interface Database {
           archived_at?: string | null
           deleted_at?: string | null
         }
+        Relationships: []
       }
       lesson_steps: {
         Row: {
@@ -114,6 +124,13 @@ export interface Database {
           updated_at?: string
           deleted_at?: string | null
         }
+        Relationships: [{
+          foreignKeyName: 'lesson_steps_lesson_id_fkey'
+          columns: ['lesson_id']
+          isOneToOne: false
+          referencedRelation: 'lessons'
+          referencedColumns: ['id']
+        }]
       }
       lesson_versions: {
         Row: {
@@ -135,6 +152,7 @@ export interface Database {
           change_summary?: string | null
         }
         Update: Record<string, never>  // versions are immutable
+        Relationships: []
       }
       sessions: {
         Row: {
@@ -177,6 +195,7 @@ export interface Database {
           completed_at?: string | null
           updated_at?: string
         }
+        Relationships: []
       }
       session_lesson_snapshots: {
         Row: {
@@ -192,6 +211,7 @@ export interface Database {
           created_at?: string
         }
         Update: Record<string, never>  // snapshots are immutable
+        Relationships: []
       }
       session_participants: {
         Row: {
@@ -222,12 +242,14 @@ export interface Database {
         }
         Update: {
           display_name?: string
+          participant_token_hash?: string
           last_seen_at?: string
           connection_status?: 'active' | 'disconnected'
           prepare_completed_at?: string | null
           homework_completed_at?: string | null
           updated_at?: string
         }
+        Relationships: []
       }
       participant_responses: {
         Row: {
@@ -252,6 +274,7 @@ export interface Database {
           response?: Json
           updated_at?: string
         }
+        Relationships: []
       }
       participant_progress: {
         Row: {
@@ -279,6 +302,7 @@ export interface Database {
           completed_at?: string | null
           updated_at?: string
         }
+        Relationships: []
       }
       session_words: {
         Row: {
@@ -310,6 +334,7 @@ export interface Database {
           notes?: string | null
           updated_at?: string
         }
+        Relationships: []
       }
       session_events: {
         Row: {
@@ -331,7 +356,95 @@ export interface Database {
           created_at?: string
         }
         Update: Record<string, never>  // events are immutable
+        Relationships: []
+      }
+      session_group_sets: {
+        Row: {
+          id: string
+          session_id: string
+          lesson_step_id: string
+          assignment_type: 'pair_work' | 'group_work'
+          target_group_size: number | null
+          version_number: number
+          is_active: boolean
+          created_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          session_id: string
+          lesson_step_id: string
+          assignment_type: 'pair_work' | 'group_work'
+          target_group_size?: number | null
+          version_number: number
+          is_active?: boolean
+          created_by: string
+          created_at?: string
+        }
+        Update: {
+          is_active?: boolean
+        }
+        Relationships: []
+      }
+      session_groups: {
+        Row: {
+          id: string
+          group_set_id: string
+          label: string
+          position: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          group_set_id: string
+          label: string
+          position?: number
+          created_at?: string
+        }
+        Update: Record<string, never>
+        Relationships: [{
+          foreignKeyName: 'session_groups_group_set_id_fkey'
+          columns: ['group_set_id']
+          isOneToOne: false
+          referencedRelation: 'session_group_sets'
+          referencedColumns: ['id']
+        }]
+      }
+      session_group_members: {
+        Row: {
+          id: string
+          group_id: string
+          participant_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          group_id: string
+          participant_id: string
+          created_at?: string
+        }
+        Update: Record<string, never>
+        Relationships: [
+          {
+            foreignKeyName: 'session_group_members_group_id_fkey'
+            columns: ['group_id']
+            isOneToOne: false
+            referencedRelation: 'session_groups'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'session_group_members_participant_id_fkey'
+            columns: ['participant_id']
+            isOneToOne: false
+            referencedRelation: 'session_participants'
+            referencedColumns: ['id']
+          },
+        ]
       }
     }
+    Views: Record<string, never>
+    Functions: Record<string, never>
+    Enums: Record<string, never>
+    CompositeTypes: Record<string, never>
   }
 }

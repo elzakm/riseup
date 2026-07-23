@@ -1,8 +1,9 @@
 'use client'
-import { useState, useEffect, useTransition, useCallback } from 'react'
+import { useState, useEffect, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import type { Session, SessionParticipant, SessionWord, SessionEvent, LessonStepSnapshotData } from '@/types'
+import type { Session, SessionParticipant, SessionWord, SessionEvent, LessonStepSnapshotData, GroupSetWithGroups } from '@/types'
+import { normalizeBlockType } from '@/types'
 import {
   openLobby, startLiveSession, changeCurrentStep,
   endLiveSession, completeSession, addSessionWord,
@@ -17,9 +18,10 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { useToast } from '@/components/ui/use-toast'
 import {
   Users, ChevronLeft, ChevronRight, Play, Square, CheckCircle,
-  Plus, Copy, ArrowLeft, Wifi, WifiOff, RefreshCw,
+  Plus, Copy, ArrowLeft, Wifi, WifiOff,
 } from 'lucide-react'
 import { sessionStatusLabel, appUrl, formatDateTime } from '@/lib/utils'
+import { PairGroupPanel } from '@/components/host/pair-group-panel'
 
 interface Props {
   session: Session
@@ -27,17 +29,31 @@ interface Props {
   participants: SessionParticipant[]
   words: SessionWord[]
   events: SessionEvent[]
+  initialGroupSets: GroupSetWithGroups[]
 }
 
-export function HostSessionControl({ session: initialSession, snapshot, participants: initialParticipants, words: initialWords, events: initialEvents }: Props) {
+export function HostSessionControl({ session: initialSession, snapshot, participants: initialParticipants, words: initialWords, initialGroupSets }: Props) {
   const router = useRouter()
   const { toast } = useToast()
   const [session, setSession] = useState(initialSession)
   const [participants, setParticipants] = useState(initialParticipants)
   const [words, setWords] = useState(initialWords)
+  const [groupSets, setGroupSets] = useState<Record<string, GroupSetWithGroups>>(
+    Object.fromEntries(initialGroupSets.map((gs) => [gs.lessonStepId, gs])),
+  )
   const [isPending, startTransition] = useTransition()
   const [addWordOpen, setAddWordOpen] = useState(false)
   const [connected, setConnected] = useState(true)
+
+  // router.refresh() (called after the host's own actions, see run() below) re-fetches
+  // these as new props but does not remount this component, so useState's initial
+  // value is never revisited on its own — resync local state whenever it happens.
+  useEffect(() => { setSession(initialSession) }, [initialSession])
+  useEffect(() => { setParticipants(initialParticipants) }, [initialParticipants])
+  useEffect(() => { setWords(initialWords) }, [initialWords])
+  useEffect(() => {
+    setGroupSets(Object.fromEntries(initialGroupSets.map((gs) => [gs.lessonStepId, gs])))
+  }, [initialGroupSets])
 
   const lessonData = snapshot?.lesson_snapshot?.lesson
   const liveSteps: LessonStepSnapshotData[] = (lessonData?.steps ?? [])
@@ -48,6 +64,8 @@ export function HostSessionControl({ session: initialSession, snapshot, particip
   const currentStep = currentIdx >= 0 ? liveSteps[currentIdx] : null
   const canGoBack = currentIdx > 0
   const canGoNext = currentIdx < liveSteps.length - 1
+  const currentStepType = currentStep ? normalizeBlockType(currentStep.type) : null
+  const isGroupBlock = currentStepType === 'pair_work' || currentStepType === 'group_work'
 
   // Real-time subscription for host to see participant joins and session updates
   useEffect(() => {
@@ -289,6 +307,17 @@ export function HostSessionControl({ session: initialSession, snapshot, particip
               )}
             </CardContent>
           </Card>
+
+          {/* Pair/Group Work live control */}
+          {session.status === 'live' && currentStep && isGroupBlock && (
+            <PairGroupPanel
+              sessionId={session.id}
+              step={currentStep}
+              participants={participants}
+              groupSet={groupSets[currentStep.id] ?? null}
+              onGroupSetChange={(gs) => setGroupSets((prev) => ({ ...prev, [gs.lessonStepId]: gs }))}
+            />
+          )}
 
           {/* All live steps */}
           {liveSteps.length > 0 && session.status === 'live' && (

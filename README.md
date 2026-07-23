@@ -38,11 +38,12 @@ Edit `.env.local`:
 ### 3. Set up Supabase
 
 1. Go to your Supabase project → SQL Editor
-2. Run the migration:
+2. Run the migrations, in order:
 
 ```sql
--- Copy and paste the full contents of:
+-- Copy and paste the full contents of, in this order:
 -- supabase/migrations/001_initial_schema.sql
+-- supabase/migrations/002_block_builder_and_group_assignments.sql
 ```
 
 3. (Optional) Load demo data:
@@ -139,9 +140,9 @@ src/
 
 ### Realtime strategy
 
-- **Host → Participant updates** (session status, step changes, new words): Supabase Realtime broadcast channel `session:{sessionId}`. No auth required to listen. Host server actions broadcast on state changes.
-- **Participant → Host updates** (joins, responses): Host subscribes to Postgres Changes on `session_participants` and `session_words` tables using their auth session.
-- **Fallback**: Participant polls `/api/participant` every 30s as a heartbeat.
+- **Host → Participant updates** (session status, step changes, new words, group assignments): Supabase Realtime broadcast channel `session:{sessionId}`. No auth required to listen. Host server actions broadcast on state changes. Since broadcasts aren't replayed to a channel that wasn't subscribed yet, the participant hook re-fetches full state once its channel reports `SUBSCRIBED`, closing the race where a broadcast fires mid-handshake.
+- **Participant → Host updates** (joins, responses, session status): Host subscribes to Postgres Changes on `sessions`, `session_participants` and `session_words` tables using their auth session. The host's own actions (open lobby, start live, etc.) call `router.refresh()`, and the component resyncs its local state from the refreshed props — it does not rely solely on Postgres Changes to reflect its own writes.
+- **Fallback**: Participant polls `/api/participant` every 5s as a heartbeat (kept short since this is a live classroom context where longer staleness is disruptive).
 
 ---
 
@@ -177,6 +178,9 @@ scheduled ──► lobby ──► live ──► homework ──► completed
 | `participant_progress` | Step completion status |
 | `session_words` | Words added by host during live |
 | `session_events` | Audit log |
+| `session_group_sets` | One row per Pair/Group Work assignment generation; versioned, never deleted — only the latest per (session, step) is `is_active` |
+| `session_groups` | Groups/pairs belonging to a `session_group_sets` row |
+| `session_group_members` | Participant membership in a `session_groups` row |
 
 ---
 
@@ -198,6 +202,8 @@ Before shipping any release, verify:
 - [ ] Participant completes homework → status persists after reload
 - [ ] Host marks session completed → session appears in history
 - [ ] Edit lesson after session completed → history still shows original snapshot
+- [ ] Host forms Pair Work groups → each participant sees only their own pair, host sees all; reshuffle keeps prior assignment in history
+- [ ] Host forms Group Work groups at a chosen size → distributed evenly, no participant left alone (except when only 1 joined)
 - [ ] Host A cannot access Host B's lessons or sessions
 - [ ] Participant cannot access host dashboard
 - [ ] CSV export contains correct data
@@ -208,10 +214,10 @@ Before shipping any release, verify:
 ## Known Limitations
 
 1. **No email confirmation** — Supabase email confirmation is disabled by default. Enable it in Supabase Auth settings for production.
-2. **Broadcast reliability** — If the Supabase Realtime broadcast fails (e.g. rate limits), participants fall back to the 30s polling heartbeat. For large groups, monitor Realtime usage.
+2. **Broadcast reliability** — If the Supabase Realtime broadcast fails (e.g. rate limits), participants fall back to the 5s polling heartbeat. For large groups, monitor Realtime usage.
 3. **No participant accounts** — Participants cannot view their history across sessions. This is by design for MVP; add account linking later.
-4. **No drag-and-drop reordering** — Block reordering uses up/down buttons. Add a DnD library for better UX.
-5. **Poll results** — Live poll results are not shown to participants in real time in the current MVP (host sees response count; participant just submits). Add result broadcasting to enhance engagement.
-6. **No email invitations** — Participants join by code only. Add email invite links later.
-7. **Service role key in API routes** — The admin client is used server-side only. Verify you never import `@/lib/supabase/admin` in any client component.
-8. **Token expiry** — Participant tokens expire after 7 days. Long-running courses may need to rejoin.
+4. **Poll results** — Live poll results are not shown to participants in real time in the current MVP (host sees response count; participant just submits). Add result broadcasting to enhance engagement.
+5. **No email invitations** — Participants join by code only. Add email invite links later.
+6. **Service role key in API routes** — The admin client is used server-side only. Verify you never import `@/lib/supabase/admin` in any client component.
+7. **Token expiry** — Participant tokens expire after 7 days. Long-running courses may need to rejoin.
+8. **Lesson version history** — `lesson_versions` snapshots are written on publish but there is no UI yet to view or restore them.

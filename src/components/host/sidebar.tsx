@@ -18,7 +18,7 @@ const NAV = [
   { href: '/responses', label: 'Ответы',          icon: MessageSquare },
 ]
 
-export function HostSidebar({ displayName, userId }: { displayName: string; userId: string }) {
+export function HostSidebar({ displayName }: { displayName: string }) {
   const pathname = usePathname()
   const router = useRouter()
   const [open, setOpen] = useState(false)

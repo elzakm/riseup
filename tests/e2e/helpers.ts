@@ -10,7 +10,10 @@ export async function loginAsHost(page: Page, email = HOST_EMAIL, password = HOS
   await page.fill('#email', email)
   await page.fill('#password', password)
   await page.click('button[type="submit"]')
-  await page.waitForURL('/dashboard', { timeout: 10_000 })
+  // 20s, not 10s: this is the first navigation many tests make, and in `next dev`
+  // (not present in a production build) an as-yet-uncompiled route can take a
+  // cold-compile hit on top of the actual redirect before the URL/load event lands.
+  await page.waitForURL('/dashboard', { timeout: 20_000 })
 }
 
 export async function createLesson(page: Page, title: string): Promise<string> {
@@ -35,4 +38,25 @@ export async function joinAsParticipant(page: Page, code: string, name: string) 
   await page.fill('#name', name)
   await page.click('button[type="submit"]')
   await page.waitForURL(/\/session\/[0-9a-f-]{36}$/, { timeout: 10_000 })
+}
+
+const PHASE_LABEL = { prepare: 'Подготовка', live: 'Живая сессия', homework: 'Домашняя работа' } as const
+export type Phase = keyof typeof PHASE_LABEL
+
+export async function switchPhaseTab(page: Page, phase: Phase) {
+  await page.click(`button:has-text("${PHASE_LABEL[phase]}")`)
+}
+
+// Opens the visual block picker for the given phase and adds a block by its
+// English name (matches the "Добавить <Name>" aria-label on each card).
+// The block's edit panel opens automatically after this resolves.
+export async function addBlock(page: Page, phase: Phase, englishName: string) {
+  await switchPhaseTab(page, phase)
+  await page.click('button:has-text("Добавить блок")')
+  await page.getByRole('button', { name: `Добавить ${englishName}`, exact: true }).click()
+}
+
+export async function saveBlockEditor(page: Page) {
+  await page.click('button:has-text("Сохранить")')
+  await page.waitForTimeout(800)
 }
